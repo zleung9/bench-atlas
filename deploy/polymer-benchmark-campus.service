@@ -1,0 +1,13 @@
+[Unit]
+Description=Forward campus Bench Atlas requests to the read-only service
+Requires=polymer-benchmark-board.service
+After=polymer-benchmark-board.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 10.13.13.2:18175
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX

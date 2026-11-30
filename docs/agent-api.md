@@ -1,6 +1,6 @@
 # Bench Atlas 只读接口（v1）
 
-研究者和智能体都可以通过 HTTP GET 读取已发布的评测快照。校园内网入口为 <http://10.13.13.2:18175/api/v1>，无需令牌。本机预览可用 `http://127.0.0.1:18176/api/v1`。数据响应均为 JSON，含 `api_version: "v1"` 和字符串 `snapshot_version`。接口契约单独返回 OpenAPI 3.1 文档。[离线契约](../openapi.json)
+研究者和智能体都可以通过 HTTP GET 读取已发布的评测快照。校园内网入口为 <http://10.26.15.53:18175/api/v1>，无需令牌。本机预览可用 `http://127.0.0.1:18176/api/v1`。数据响应均为 JSON，含 `api_version: "v1"` 和字符串 `snapshot_version`。接口契约单独返回 OpenAPI 3.1 文档。[离线契约](../openapi.json)
 
 ## 从目录找到一道题
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Campus network entry for Bench Atlas on cpu75
+After=network-online.target
+Wants=network-online.target
+
+[Socket]
+ListenStream=172.16.12.75:18175
+
+[Install]
+WantedBy=sockets.target
