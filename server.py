@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise LookupError('standardized evaluation store is not configured')
                 with standard_api.init_db(self.server.write_db_path) as writable:
                     if standard_item:
-                        data = standard_api.get_submission(url.path.rsplit('/', 1)[1])
+                        data = standard_api.get_submission(writable, url.path.rsplit('/', 1)[1])
                     else:
                         limit = int(get('limit') or '100')
                         offset = int(get('offset') or '0')
