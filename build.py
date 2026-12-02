@@ -20,6 +20,11 @@ CREATE TABLE questions(dataset TEXT REFERENCES datasets, qid TEXT NOT NULL, titl
 CREATE TABLE answers(dataset TEXT NOT NULL, qid TEXT NOT NULL, model TEXT NOT NULL, answer TEXT, reasoning TEXT, verdict TEXT, score TEXT, basis TEXT, version TEXT, PRIMARY KEY(dataset,qid,model), FOREIGN KEY(dataset,qid) REFERENCES questions, FOREIGN KEY(dataset,model) REFERENCES scores DEFERRABLE INITIALLY DEFERRED);
 CREATE INDEX answer_filter ON answers(dataset,model,verdict,qid);
 CREATE INDEX question_order ON questions(dataset);
+-- Canonical v1 records preserve the complete question and evaluation payload while
+-- legacy tables remain available to the existing board and read-only clients.
+CREATE TABLE IF NOT EXISTS benchmark_questions(dataset_id TEXT NOT NULL, question_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(dataset_id, question_id), FOREIGN KEY(dataset_id, question_id) REFERENCES questions(dataset,qid));
+CREATE TABLE IF NOT EXISTS benchmark_evaluations(dataset_id TEXT NOT NULL, question_id TEXT NOT NULL, model_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(dataset_id, question_id, model_id), FOREIGN KEY(dataset_id, question_id) REFERENCES questions(dataset,qid), FOREIGN KEY(dataset_id, model_id) REFERENCES scores(dataset,model));
+CREATE INDEX IF NOT EXISTS benchmark_evaluation_model ON benchmark_evaluations(dataset_id, model_id);
 """
 
 
@@ -60,9 +65,27 @@ class Writer:
     def question(self, dataset, qid, title, prompt, reference, solution, assets, category):
         urls = list(dict.fromkeys(self.image(path) for path in assets or []))
         self.db.execute('INSERT INTO questions VALUES(?,?,?,?,?,?,?,?)', (dataset,qid,title,prompt,reference,solution,json.dumps(urls),category))
+        canonical = {
+            'schema_version': 'bench-atlas.question.v1',
+            'dataset_id': dataset,
+            'question_id': qid,
+            'title': title,
+            'category': category,
+            'raw_data': {'prompt': prompt, 'reference_answer': reference, 'reference_solution': solution, 'assets': urls},
+        }
+        self.db.execute('INSERT INTO benchmark_questions VALUES(?,?,?)', (dataset, qid, json.dumps(canonical, ensure_ascii=False)))
 
     def answer(self, dataset, qid, model, answer, reasoning, verdict, score, basis, version):
         self.db.execute('INSERT INTO answers VALUES(?,?,?,?,?,?,?,?,?)', (dataset,qid,model,answer,reasoning,verdict,score,basis,version))
+        question = self.db.execute('SELECT prompt, reference, solution, assets, category FROM questions WHERE dataset=? AND qid=?', (dataset, qid)).fetchone()
+        request = {'prompt': question[0]} if question else {}
+        response = {'content': answer, 'reasoning': reasoning}
+        judgment = {'verdict': verdict, 'score': score, 'basis': basis}
+        canonical = {'schema_version': 'bench-atlas.eval.v1', 'idempotency_key': f'legacy:{dataset}:{qid}:{model}:{version}',
+                     'question': {'dataset_id': dataset, 'question_id': qid, 'raw_data': {'prompt': question[0], 'reference_answer': question[1], 'reference_solution': question[2], 'assets': json.loads(question[3])} if question else {}},
+                     'model': {'model_id': model}, 'request': request, 'response': response,
+                     'judgment': judgment, 'run': {'version': version, 'source': 'legacy-import'}}
+        self.db.execute('INSERT INTO benchmark_evaluations VALUES(?,?,?,?)', (dataset, qid, model, json.dumps(canonical, ensure_ascii=False)))
 
 
 def build(root, output, version):

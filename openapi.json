@@ -91,6 +91,35 @@
         }
       }
     },
+    "/api/v1/evaluations": {
+      "get": {
+        "operationId": "listEvaluations",
+        "summary": "读取标准化评测结果",
+        "parameters": [
+          {"$ref": "#/components/parameters/DatasetId"},
+          {"name": "question", "in": "query", "schema": {"type": "string"}},
+          {"$ref": "#/components/parameters/ModelId"},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}}
+        ],
+        "responses": {"200": {"description": "标准化评测结果列表"}, "404": {"$ref": "#/components/responses/NotFound"}}
+      },
+      "post": {
+        "operationId": "uploadEvaluation",
+        "summary": "上传一条标准化评测结果",
+        "security": [{"BearerUploadToken": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/StandardEvaluation"}}}},
+        "responses": {"201": {"description": "已接收"}, "200": {"description": "幂等重放"}, "400": {"$ref": "#/components/responses/BadRequest"}, "401": {"description": "凭证无效"}, "409": {"description": "幂等键冲突"}}
+      }
+    },
+    "/api/v1/evaluations/{submission_id}": {
+      "get": {
+        "operationId": "getEvaluation",
+        "summary": "读取一条标准化评测结果",
+        "parameters": [{"name": "submission_id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "标准化评测结果"}, "404": {"$ref": "#/components/responses/NotFound"}}
+      }
+    },
     "/api/v1/openapi.json": {
       "get": {
         "operationId": "getOpenApi",
@@ -104,6 +133,9 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "BearerUploadToken": {"type": "http", "scheme": "bearer", "description": "由服务端 BENCH_ATLAS_UPLOAD_TOKEN 配置的上传凭证。"}
+    },
     "parameters": {
       "DatasetId": {"name": "dataset", "in": "query", "required": true, "description": "数据集目录中的 id。", "schema": {"type": "string", "minLength": 1}},
       "ModelId": {"name": "model", "in": "query", "description": "该数据集内的 model_id。省略时返回该数据集的全部模型。", "schema": {"type": "string", "minLength": 1}}
@@ -255,6 +287,20 @@
           "secondary": {"type": ["string", "null"], "description": "补充指标或计数的展示文本。"},
           "sort_value": {"type": ["number", "null"], "description": "本数据集的汇总排序值。"},
           "version": {"type": "string", "description": "模型汇总记录的归档批次。"}
+        }
+      },
+      "StandardEvaluation": {
+        "type": "object",
+        "required": ["schema_version", "idempotency_key", "question", "model", "request", "response", "judgment"],
+        "properties": {
+          "schema_version": {"type": "string", "const": "bench-atlas.eval.v1"},
+          "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 200},
+          "question": {"type": "object", "required": ["dataset_id", "question_id"], "properties": {"dataset_id": {"type": "string"}, "question_id": {"type": "string"}, "raw_data": {"type": "object", "additionalProperties": true}}},
+          "model": {"type": "object", "required": ["model_id"], "additionalProperties": true},
+          "request": {"type": "object", "additionalProperties": true, "description": "输入模型的原始请求，可包含 messages、系统提示和工具调用。"},
+          "response": {"type": "object", "additionalProperties": true, "description": "模型原始回答，可包含 content、reasoning、思维链、工具调用和 usage。"},
+          "judgment": {"type": "object", "additionalProperties": true, "description": "评判结果及评判器模型、方法和版本等元数据。"},
+          "run": {"type": "object", "additionalProperties": true}
         }
       },
       "OpenApiDocument": {

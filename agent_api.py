@@ -150,6 +150,7 @@ def dispatch(db, path, params, provenance):
     if path == ROOT:
         links = {route.rsplit('/', 1)[1]: route for route in PARAMETERS if route != ROOT}
         links['openapi'] = ROOT + '/openapi.json'
+        links['evaluations'] = ROOT + '/evaluations'
         return dict(response, links=links)
     if path == ROOT + '/datasets':
         rows = db.execute(DATASETS + ' ORDER BY d.rowid')

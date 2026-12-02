@@ -8,6 +8,34 @@
 
 智能体可从[只读接口目录](http://10.26.15.53:18175/api/v1)发现数据集、搜索题目、读取模型答卷与逐题评审，或查询模型在整套题库的成绩。接口和网页使用同一份快照。[字段说明与调用示例](docs/agent-api.md) · [机器可读的 OpenAPI 规范](openapi.json)
 
+## 标准化评测结果 API
+
+题目和评测结果采用 `bench-atlas.eval.v1` 格式。题目由 `question.dataset_id` 与 `question.question_id` 唯一标识，模型由 `model.model_id` 标识。`request` 保存输入模型的原始请求，`response` 保存原始回答和可选思维链，`judgment` 保存判定、分数及评判器元数据。上传者应提供稳定的 `idempotency_key`，重试同一键会返回原记录，不会重复写入。
+
+读取标准化结果：
+
+```text
+GET /api/v1/evaluations?dataset=polyie&question=q-001&model=model-a
+GET /api/v1/evaluations/{submission_id}
+```
+
+启用上传服务时使用独立写库和 Bearer 凭证。凭证通过环境变量注入，不写入仓库：
+
+```bash
+export BENCH_ATLAS_UPLOAD_TOKEN='生成的随机长令牌'
+python3 server.py --port 18175 --write-db data/evaluations.sqlite
+```
+
+上传请求：
+
+```text
+POST /api/v1/evaluations
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+写库是可选的。未配置 `--write-db` 的实例继续保持只读发布模式。完整字段契约见 [OpenAPI 规范](openapi.json)。已有旧快照可运行 `python3 migrate_standard.py release/board.sqlite` 补齐规范化表，新的快照会在 `data_bundle.py build` 或 `build.py` 时直接生成。
+
 ## 下载到本机预览
 
 仓库附带可直接运行的 [SQLite 数据库](release/board.sqlite) 和按数据集整理的[构建输入](data/datasets/)。安装 Python 3.9 或更高版本即可预览。

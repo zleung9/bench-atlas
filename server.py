@@ -3,12 +3,14 @@ import argparse
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import agent_api
+import standard_api
 
 BASE = Path(__file__).resolve().parent
 PAGE_SIZE = 30
@@ -103,7 +105,36 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
+    def do_POST(self):
+        try:
+            url = urlsplit(self.path)
+            if url.path != '/api/v1/evaluations':
+                return self.reject_write()
+            if not self.server.write_db_path:
+                self.json(503, {'error': 'Upload API is disabled on this read-only service'})
+                return
+            if not standard_api.authorized(self.headers, self.server.upload_token):
+                self.json(401, {'error': 'Missing or invalid Bearer token'})
+                return
+            length = int(self.headers.get('Content-Length', '0'))
+            if length <= 0 or length > standard_api.MAX_BODY:
+                raise ValueError('request body must be between 1 byte and 10 MiB')
+            raw = self.rfile.read(length)
+            try:
+                payload = json.loads(raw.decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError('request body must be UTF-8 JSON') from exc
+            with standard_api.init_db(self.server.write_db_path) as db:
+                data, created = standard_api.submit(db, payload, self.headers.get('X-Uploader-Id'))
+            self.json(201 if created else 200, data)
+        except (ValueError, OverflowError) as exc:
+            self.json(400, {'error': str(exc) or 'invalid request'})
+        except sqlite3.IntegrityError as exc:
+            self.json(409, {'error': 'submission conflicts with an existing record'})
+        except OSError:
+            self.json(503, {'error': 'upload store is unavailable'})
+
+    do_PUT = do_PATCH = do_DELETE = reject_write
 
     def do_GET(self):
         try:
@@ -115,6 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                 path, mime = VENDOR[url.path]
                 return self.respond(200, mime, path.read_bytes())
             is_v1 = url.path == '/api/v1' or url.path.startswith('/api/v1/')
+            standard_list = url.path == '/api/v1/evaluations'
+            standard_item = url.path.startswith('/api/v1/evaluations/') and len(url.path) > len('/api/v1/evaluations/')
             if is_v1 and url.path == '/api/v1/openapi.json':
                 if url.query:
                     raise ValueError('Unexpected query parameters')
@@ -124,6 +157,17 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(url.query, keep_blank_values=is_v1, max_num_fields=12)
             def get(k):
                 return query.get(k, [''])[0]
+            if standard_list or standard_item:
+                if not self.server.write_db_path:
+                    raise LookupError('standardized evaluation store is not configured')
+                with standard_api.init_db(self.server.write_db_path) as writable:
+                    if standard_item:
+                        data = standard_api.get_submission(url.path.rsplit('/', 1)[1])
+                    else:
+                        limit = int(get('limit') or '100')
+                        offset = int(get('offset') or '0')
+                        data = standard_api.list_submissions(writable, get('dataset'), get('question') or None, get('model') or None, limit, offset)
+                return self.json(200, {'api_version': 'v1', **data})
             with closing(sqlite3.connect(self.server.db_uri, uri=True)) as db:
                 db.row_factory = sqlite3.Row
                 db.execute('BEGIN')
@@ -160,6 +204,8 @@ if __name__ == '__main__':
     parser.add_argument('--port', type=int, default=18175)
     parser.add_argument('--db', type=Path, default=BASE/'release'/'board.sqlite')
     parser.add_argument('--provenance', type=Path, help='Matching per-dataset provenance directory for a custom snapshot')
+    parser.add_argument('--write-db', type=Path, help='Optional writable SQLite store for standardized evaluation uploads')
+    parser.add_argument('--upload-token', default=os.environ.get('BENCH_ATLAS_UPLOAD_TOKEN'), help='Bearer token for uploads, preferably supplied through BENCH_ATLAS_UPLOAD_TOKEN')
     args = parser.parse_args()
     if not args.db.is_file():
         parser.error('需先构建数据快照')
@@ -170,6 +216,13 @@ if __name__ == '__main__':
         directory = BASE/'data'/'provenance'
     if args.provenance is not None and not directory.is_dir():
         parser.error('--provenance must point to a directory')
+    if args.write_db is not None:
+        args.write_db.parent.mkdir(parents=True, exist_ok=True)
+        standard_api.init_db(str(args.write_db)).close()
+    if args.write_db is not None and not args.upload_token:
+        parser.error('--write-db requires --upload-token or BENCH_ATLAS_UPLOAD_TOKEN')
+    server.write_db_path = str(args.write_db) if args.write_db else None
+    server.upload_token = args.upload_token
     server.provenance = {p.stem: json.loads(p.read_text(encoding='utf-8'))
                          for p in directory.glob('*.json')} if directory else {}
     print(f'Serving benchmark board at http://{args.bind}:{args.port}/', flush=True)
