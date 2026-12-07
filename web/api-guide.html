@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API 使用指南 · 衡台</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f6f8f7;color:#19383c;font:16px/1.75 system-ui,sans-serif}header{background:#123e43;color:white;padding:.85rem max(5%,calc((100% - 62rem)/2));display:flex;justify-content:space-between;align-items:center}header a{color:white}main{max-width:62rem;margin:auto;padding:2rem 5% 4rem;background:white}h1{font-size:clamp(1.8rem,4vw,2.7rem);margin:0}h2{margin:2.3rem 0 .65rem;border-top:1px solid #cedbd8;padding-top:1rem}a{color:#14645b;text-underline-offset:.2em}nav{display:flex;gap:1rem;flex-wrap:wrap}dt{font-weight:700}dd{margin:0 0 .75rem}pre{background:#16363b;color:#effaf7;padding:1rem;overflow:auto;border-radius:.4rem;font:14px/1.6 ui-monospace,monospace}code{overflow-wrap:anywhere}pre code{overflow-wrap:normal}aside{background:#edf6f1;padding:.8rem 1rem;border-left:3px solid #408875}section{scroll-margin:1rem}
+</style></head><body>
+<header><strong>衡台 · Bench Atlas</strong><a href="/">返回评测总览</a></header>
+<main><h1>API 使用指南</h1><p>通过衡台的应用程序编程接口（API），一次提交一个模型对一道题的作答及评判。上传成功后，用回执编号取回完整记录。</p>
+<nav aria-label="本页目录"><a href="#read">查询题目</a><a href="#format">数据格式</a><a href="#upload">上传与重试</a><a href="#verify">核对结果</a><a href="/api/v1/openapi.json">OpenAPI 机器可读规范</a></nav>
+<section id="read"><h2>查询题目，确定标识</h2><p>打开<a href="/api/v1/datasets">数据集目录</a>，取数据集的 <code>id</code>。再按数据集<a href="/api/v1/questions?dataset=polyie&amp;limit=1">查询题目</a>，取原始字符串题号 <code>qid</code>。两者一起定位一道题。取单题时，对查询参数进行 URL 编码。</p>
+<pre><code>GET /api/v1/questions?dataset=polyie&amp;limit=1
+GET /api/v1/question?dataset={数据集标识}&amp;qid={题号}</code></pre></section>
+<section id="format"><h2>一条评测记录包含什么</h2><p>请求体是 UTF-8 编码的 JSON 对象，最大 10 MiB。下列示例使用虚构题目。实际提交时，替换题目、模型和本次运行的数据。</p>
+<pre id="example"><code>{
+  "schema_version": "bench-atlas.eval.v1",
+  "idempotency_key": "demo-run-001-q01-model-a",
+  "question": {
+    "dataset_id": "demo", "question_id": "q01",
+    "raw_data": {
+      "question": "水的化学式是什么？", "prompt": "仅输出化学式。",
+      "reference_answer": "H2O", "assets": []
+    }
+  },
+  "model": {"model_id": "model-a"},
+  "request": {"messages": [
+    {"role": "system", "content": "仅输出化学式。"},
+    {"role": "user", "content": "水的化学式是什么？"}
+  ]},
+  "response": {"content": "H2O"},
+  "judgment": {
+    "verdict": "正确", "score": 1, "basis": "与参考答案完全一致",
+    "evaluator": {"method": "exact_match", "version": "1"}
+  }
+}</code></pre>
+<dl><dt>必填字段</dt><dd>保留示例的七个顶层字段。<code>schema_version</code> 固定为示例值。<code>question</code>、<code>model</code>、<code>request</code>、<code>response</code>、<code>judgment</code> 均为对象。<code>dataset_id</code>、<code>question_id</code> 和 <code>model_id</code> 都需要非空字符串。</dd>
+<dt>题目和作答</dt><dd>建议在 <code>raw_data</code> 保留完整题面、提示要求、标准答案和附件引用。<code>request</code> 与 <code>response</code> 保存实际请求和回执，可包含工具调用、数据来源和用量。仅在提供方确实返回且允许分享时记录推理文本。</dd>
+<dt>评分及来源</dt><dd>在 <code>judgment</code> 记录判定、分数和依据。规则评分写明规则及版本，模型评分写明裁判的 <code>model_id</code>、方法和版本。尚未评分可写 <code>{"verdict":"未评分","score":null}</code>，零分写 <code>0</code>。可选的顶层 <code>run</code> 对象可记录批次或预约编号。</dd></dl></section>
+<section id="upload"><h2>上传与重试</h2><aside>向测试站维护者领取上传令牌。当前校园网测试地址使用 HTTP，传输未经加密；请在受信网络使用测试凭证。可访问测试站的人都能读取已上传记录，提交前请去除上游密钥、Cookie、个人信息和受限材料。</aside>
+<p>将示例另存为 <code>evaluation.json</code>，替换为自己的记录，并在终端环境变量 <code>BENCH_ATLAS_UPLOAD_TOKEN</code> 中设置令牌。凭证随请求头发送。</p>
+<pre><code>BASE=http://10.26.15.53:18176
+curl -i "$BASE/api/v1/evaluations" \
+  -H "Authorization: Bearer ${BENCH_ATLAS_UPLOAD_TOKEN:?请先设置上传令牌}" \
+  -H 'Content-Type: application/json' \
+  --data-binary @evaluation.json</code></pre>
+<p><code>idempotency_key</code> 用于识别同一次提交，长度为 8–200 个字符，在整个上传库内唯一。建议为每条新记录生成并保存一个随机 UUID。遇到超时，原样重发相同的键和数据。重新运行模型或重新评分产生新记录时，使用新键。</p></section>
+<section id="verify"><h2>核对结果</h2><p>首次写入返回 <code>201 received</code>；原样重试返回 <code>200 already_received</code>。保存响应中的 <code>submission_id</code> 并查询详情，核对原始回答和评分。新上传的记录在以下接口可见；首页成绩表展示已发布的快照。</p>
+<pre><code>GET /api/v1/evaluations/{submission_id}
+GET /api/v1/evaluations?dataset=demo&amp;question=q01&amp;model=model-a</code></pre>
+<p>列表必填 <code>dataset</code>，可选 <code>question</code>、<code>model</code>。每页 <code>limit</code> 为 1–100，下一页使用响应的 <code>pagination.next_offset</code> 作为 <code>offset</code>。</p>
+<dl><dt>400 · 请求有误</dt><dd>查看响应的 <code>error</code>。检查字段类型、请求大小，以及是否用同一幂等键提交了不同内容。</dd><dt>401 · 凭证无效</dt><dd>检查令牌是否已设置，以及请求头是否包含 <code>Bearer</code> 和空格。</dd><dt>404 · 记录不存在</dt><dd>核对测试站地址和回执编号。</dd><dt>409 · 写入冲突</dt><dd>按题目和模型查询已有记录，核对本次提交。</dd><dt>503 · 服务暂不可用</dt><dd>向维护者确认写库已启用，再用原键重试。</dd></dl></section></main></body></html>

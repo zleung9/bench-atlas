@@ -16,7 +16,8 @@ BASE = Path(__file__).resolve().parent
 PAGE_SIZE = 30
 STATIC = {'/': ('index.html', 'text/html'), '/index.html': ('index.html', 'text/html'),
           '/styles.css': ('styles.css', 'text/css'), '/app.js': ('app.js', 'text/javascript'),
-          '/rich.js': ('rich.js', 'text/javascript')}
+          '/rich.js': ('rich.js', 'text/javascript'),
+          '/api-guide': ('api-guide.html', 'text/html')}
 VENDOR_TYPES = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
                 '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8'}
 # Only files shipped in the release can be served. No path from a request is opened directly.
