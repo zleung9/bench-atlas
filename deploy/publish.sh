@@ -43,7 +43,7 @@ chmod -R a+rX "$new/web" "$new/data"
 printf '%s  %s\n' "$2" "$new/release/board.sqlite" | sha256sum -c -
 unit=polymer-benchmark-board.service
 for file in "$unit" polymer-benchmark-campus.service polymer-benchmark-campus.socket; do
-    if test -e "/etc/systemd/system/$file"; then
+    if test "$file" = "$unit" && test -e "/etc/systemd/system/$file"; then
         cmp "$new/$file" "/etc/systemd/system/$file"
     else
         install -m 0644 "$new/$file" "/etc/systemd/system/$file"
@@ -64,7 +64,8 @@ os.replace(tmp, current)
 PY
 systemctl daemon-reload
 systemctl enable "$unit"
-if systemctl enable --now polymer-benchmark-campus.socket && systemctl restart "$unit" && curl --noproxy '*' -fsS --retry 30 --retry-delay 1 --retry-connrefused 'http://10.13.13.2:18175/api/overview' -o /dev/null && curl --noproxy '*' -fsS 'http://10.13.13.2:18175/rich.js' -o /dev/null && curl --noproxy '*' -fsS 'http://10.13.13.2:18175/api/v1/datasets' -o /dev/null && curl --noproxy '*' -fsS 'http://172.16.12.75:18175/api/v1/openapi.json' -o /dev/null; then
+systemctl disable --now polymer-benchmark-campus.socket 2>/dev/null || true
+if systemctl enable --now polymer-benchmark-campus.service && systemctl restart "$unit" && systemctl restart polymer-benchmark-campus.service && curl --noproxy '*' -fsS --retry 30 --retry-delay 1 --retry-connrefused 'http://10.13.13.2:18175/api/overview' -o /dev/null && curl --noproxy '*' -fsS 'http://10.13.13.2:18175/rich.js' -o /dev/null && curl --noproxy '*' -fsS 'http://10.13.13.2:18175/api/v1/datasets' -o /dev/null && curl --noproxy '*' -fsS 'http://172.16.12.75:18175/api/v1/openapi.json' -o /dev/null; then
     systemctl is-active "$unit"
     printf 'Published %s\n' "$new"
 else
@@ -78,8 +79,10 @@ tmp.symlink_to(previous)
 os.replace(tmp, base/'current')
 PY
         systemctl restart "$unit"
+        systemctl restart polymer-benchmark-campus.service
     else
         systemctl disable --now "$unit"
+        systemctl disable --now polymer-benchmark-campus.service 2>/dev/null || true
     fi
     exit 1
 fi

@@ -52,7 +52,7 @@ bash deploy/publish.sh
 python3 verify_release.py http://10.26.15.53:18175 --source "$snapshot"
 ```
 
-发布脚本通过已配置的 `CPU75` 登录别名连接，核对远端主机名和内网地址，再上传独立版本目录。校园网入口 `10.26.15.53:18175` 映射到 cpu75 的 `172.16.12.75:18175`。`polymer-benchmark-campus.socket` 在该地址接收连接并转给本机的 `10.13.13.2:18175`，两个入口共用同一看板和数据库。systemd 负责进程启动与重启，进程使用临时低权限账号。发布脚本校验上传文件的摘要，切换版本后检查线上总表接口。若启动检查失败且存在旧版，脚本切回旧版。
+发布脚本通过已配置的 `CPU75` 登录别名连接，核对远端主机名和内网地址，再上传独立版本目录。校园网入口 `10.26.15.53:18175` 对应 cpu75 的 `172.16.12.75:18175`。`polymer-benchmark-campus.service` 在该地址运行独立的只读服务进程，两个入口共用同一版本和数据库。systemd 负责进程启动与重启，进程使用临时低权限账号。发布脚本校验上传文件的摘要，切换版本后检查线上总表接口。若启动检查失败且存在旧版，脚本切回旧版。
 
 - 服务名为 `polymer-benchmark-board.service`。用 `systemctl status polymer-benchmark-board` 查看状态。
 - 部署根目录为 `/opt/polymer-benchmark-board`，`current` 指向正在使用的版本。每次发布保留旧版，可将 `current` 指回已验证版本并重启该服务。

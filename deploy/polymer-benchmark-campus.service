@@ -1,13 +1,22 @@
 [Unit]
-Description=Forward campus Bench Atlas requests to the read-only service
-Requires=polymer-benchmark-board.service
-After=polymer-benchmark-board.service
+Description=Bench Atlas campus read-only service on cpu75
+After=network-online.target
+Wants=network-online.target
+Conflicts=polymer-benchmark-campus.socket
 
 [Service]
-ExecStart=/usr/lib/systemd/systemd-socket-proxyd 10.13.13.2:18175
+Type=simple
 DynamicUser=yes
+WorkingDirectory=/opt/polymer-benchmark-board/current
+ExecStart=/usr/bin/python3 -B /opt/polymer-benchmark-board/current/server.py --bind 172.16.12.75 --port 18175 --db /opt/polymer-benchmark-board/current/release/board.sqlite --provenance /opt/polymer-benchmark-board/current/data/provenance
+Restart=on-failure
+RestartSec=3
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+PrivateDevices=yes
 RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
