@@ -361,6 +361,24 @@
     pre.setAttribute('aria-label', label);
     return pre;
   }
+  // Keep the model and dataset directories independent of the question renderer.
+  const rendererScripts = ['./vendor/markdown-it/markdown-it.min.js','./vendor/katex/katex.min.js','./vendor/katex/mhchem.min.js','./rich.js'];
+  let rendererRequest;
+  function loadRenderer() {
+    if (!rendererRequest) rendererRequest = (async () => {
+      while (rendererScripts.length) {
+        const script = document.createElement('script');
+        script.src = rendererScripts[0];
+        await new Promise((resolve,reject) => {
+          script.onload = resolve;
+          script.onerror = () => { script.remove(); reject(new Error('题目排版脚本加载失败')); };
+          document.head.append(script);
+        });
+        rendererScripts.shift();
+      }
+    })().catch(() => { rendererRequest = null; }); // documentText can still display plain text.
+    return rendererRequest;
+  }
   function documentText(value, options) {
     const source = text(value, '');
     const lines = source.trim().split(/\r?\n/);
@@ -583,6 +601,7 @@
     return card;
   }
   async function detailPage(state,id,signal,refreshBody) {
+    await loadRenderer();
     if (!state.dataset || !has(state.qid)) { content.replaceChildren(empty('题目链接缺少数据集或题号',null,link('浏览数据集',{view:'datasets'},'btn'))); return; }
     const key = JSON.stringify([state.dataset,state.qid]);
     let data = lastDetail?.key === key ? lastDetail.data : null;
