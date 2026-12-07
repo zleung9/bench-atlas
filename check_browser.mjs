@@ -35,22 +35,48 @@ try {
   const {datasets,models,scores}=await api('overview');
   const catalogVisible = `location.hash === '#view=datasets' && document.querySelector('#content h1')?.textContent === '数据集' && document.querySelectorAll('.catalog-card').length === ${datasets.length}`;
   const overviewVisible = `document.querySelector('#content h1')?.textContent === '评测总览' && document.querySelectorAll('.matrix tbody tr').length === ${models.length}`;
-  const legacyLink=new URL(site);
-  legacyLink.hash=new URLSearchParams({view:'models',model:models[0] || ''});
-  await rpc('Page.navigate',{url:legacyLink.href});
-  await waitPage(catalogVisible,'saved model link opens the dataset catalog');
-  for (const nav of ['models','datasets']) {
-    await evaluate(`document.querySelector('[data-nav="overview"]').click()`);
-    await waitPage(overviewVisible,'overview before sidebar click');
-    await evaluate(`document.querySelector('[data-nav="${nav}"]').click()`);
-    await waitPage(catalogVisible,`${nav} sidebar entry opens the dataset catalog`);
+  const modelsVisible = `location.hash === '#view=models' && document.querySelector('#content h1')?.textContent === '模型' && document.querySelector('[data-nav="models"]').getAttribute('aria-current') === 'page'`;
+  await rpc('Page.navigate',{url:new URL('#view=models',site).href});
+  await waitPage(modelsVisible,'model directory deep link');
+  const cardParams = key => evaluate(`Array.from(document.querySelectorAll('.catalog-card'), a => new URLSearchParams(a.hash.slice(1)).get(${JSON.stringify(key)}))`);
+  assert.deepEqual(await cardParams('model'),models);
+  assert.deepEqual(await cardParams('view'),models.map(()=>'datasets'));
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.catalog-card h3'), h=>h.textContent)`),models);
+  if (models.length && datasets.length) {
+    const model = models[1] || models[0];
+    const scopedHash = '#' + new URLSearchParams({view:'datasets',model});
+    const scopedVisible = `location.hash === ${JSON.stringify(scopedHash)} && document.querySelector('#content .lead')?.textContent === ${JSON.stringify(model)}`;
+    await evaluate(`Array.from(document.querySelectorAll('.catalog-card')).find(a=>a.hash===${JSON.stringify(scopedHash)}).click()`);
+    await waitPage(scopedVisible,'selected model opens the dataset catalog');
+    assert.deepEqual(await cardParams('dataset'),datasets.map(d=>d.id));
+    assert.deepEqual(await cardParams('model'),datasets.map(()=>model));
+    await rpc('Page.reload',{ignoreCache:true});
+    await waitPage(scopedVisible,'reload keeps model selection');
+    const ds = datasets.find(d=>d.n > 0) || datasets[0];
+    await evaluate(`Array.from(document.querySelectorAll('.catalog-card')).find(a=>new URLSearchParams(a.hash.slice(1)).get('dataset')===${JSON.stringify(ds.id)}).click()`);
+    const listVisible = `document.querySelector('#filter-model')?.value===${JSON.stringify(model)} && !!document.querySelector('.pagination')`;
+    await waitPage(listVisible,'question list keeps chosen model');
+    if (ds.n > 0) {
+      await evaluate(`document.querySelector('.question-row').click()`);
+      await waitPage(`document.querySelector('#answer-model')?.value===${JSON.stringify(model)}`,'question detail keeps chosen model');
+      await evaluate('history.back()');
+      await waitPage(listVisible,'back to question list');
+    }
+    assert.equal(await evaluate(`document.querySelector('.panel-head a.btn').hash`),scopedHash);
+    await evaluate('history.back()');
+    await waitPage(scopedVisible,'back to model-specific dataset catalog');
+    await evaluate('history.back()');
+    await waitPage(modelsVisible,'back to model directory');
+    await evaluate(`location.hash=${JSON.stringify('#'+new URLSearchParams({view:'models',model}))}`);
+    await waitPage(scopedVisible,'saved model profile keeps its model');
   }
-  await evaluate(`location.hash='view=overview'`);
-  await waitPage(overviewVisible,'overview before legacy navigation');
-  await evaluate(`location.hash='view=models'`);
-  await waitPage(catalogVisible,'legacy model directory resolves to the catalog');
-  await evaluate('history.back()');
-  await waitPage(`location.hash === '#view=overview' && ${overviewVisible}`,'back skips the old model URL');
+  await evaluate(`document.querySelector('[data-nav="datasets"]').click()`);
+  await waitPage(catalogVisible,'datasets sidebar opens the full catalog');
+  await evaluate(`document.querySelector('[data-nav="models"]').click()`);
+  await waitPage(modelsVisible,'models sidebar opens the model directory');
+  await evaluate(`document.querySelector('[data-nav="overview"]').click()`);
+  await waitPage(overviewVisible,'overview after directory navigation');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.matrix .model-name'), a=>new URLSearchParams(a.hash.slice(1)).get('model'))`),models);
   if(process.argv[3]){const shot=await rpc('Page.captureScreenshot',{format:'png'});await writeFile(process.argv[3],Buffer.from(shot.data,'base64'));}
   // Follow actual links for each published dataset, including datasets added after the archive.
   for (const ds of datasets) {
