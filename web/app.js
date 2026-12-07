@@ -5,7 +5,7 @@
   const main = $('#main');
   const content = $('#content');
   const views = new Map(Object.entries({
-    overview: '总览', datasets: '数据集', versions: '来源与版本',
+    overview: '总览', datasets: '数据集', models: '模型', versions: '来源与版本',
     questions: '题目列表', detail: '逐题核查'
   }));
   const collator = new Intl.Collator('zh-CN', { numeric: true });
@@ -42,9 +42,9 @@
     return '#' + params.toString();
   }
   function currentRoute() {
-    let p = new URLSearchParams(location.hash.slice(1));
-    if (p.get('view') === 'models') {
-      p = new URLSearchParams({view:'datasets'});
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (p.get('view') === 'models' && p.get('model')) {
+      p.set('view','datasets');
       history.replaceState(null, '', '#' + p.toString());
     }
     const state = {};
@@ -197,7 +197,7 @@
     const head = el('tr', '', column('name','模型'), datasets.map(d => column('ds:'+d.id, datasetName(d), d.metric)));
     const body = el('tbody');
     for (const model of ordered) {
-      const rowName = el('th', '', link([mark(model),el('span','',model)], {view:'datasets'}, 'model-name')); rowName.scope = 'row';
+      const rowName = el('th', '', link([mark(model),el('span','',model)], {view:'datasets',model}, 'model-name')); rowName.scope = 'row';
       body.append(el('tr', '', rowName, datasets.map(d => el('td', dsKey === String(d.id) ? 'active-column' : '', scoreLink(d.id, model, record(d.id, model))))));
     }
     const table = el('table', 'matrix', el('caption','sr-only','按模型和数据集列示的原始指标'), el('thead','',head), body);
@@ -225,8 +225,18 @@
     });
     return el('div','catalog-grid',cards);
   }
-  function datasetsPage() {
-    return [pageHead('DATASET INDEX','数据集','按数据集查看指标口径和题目记录。'), datasetCards(overview.datasets)];
+  function modelsPage() {
+    const cards = overview.models.map(model => {
+      const n = overview.datasets.filter(d => record(d.id, model)).length;
+      return link([mark(model),el('h3','',model),el('div','catalog-meta',`${count(n)} 套数据集有评测汇总`)],{view:'datasets',model},'catalog-card');
+    });
+    return [pageHead('MODEL INDEX','模型','选择模型，查看它在各数据集上的评测记录。'), cards.length ? el('div','catalog-grid',cards) : empty('暂无模型')];
+  }
+  function datasetsPage(model) {
+    if (!model) return [pageHead('DATASET INDEX','数据集','按数据集查看指标口径和题目记录。'), datasetCards(overview.datasets)];
+    const back = link('返回模型列表',{view:'models'},'btn quiet');
+    if (!overview.models.includes(model)) return [empty('未找到该模型',model,back)];
+    return [pageHead('DATASET INDEX','数据集',model),back,datasetCards(overview.datasets,model,'models')];
   }
   function versionsPage() {
     const rows = overview.scores.map(s => el('tr','', el('th','',text(s.model)),el('td','',datasetName(dataset(String(s.dataset))) === '—' ? text(s.dataset) : datasetName(dataset(String(s.dataset)))),
@@ -293,7 +303,7 @@
     search.addEventListener('compositionstart',()=>clearTimeout(searchTimer));
     search.addEventListener('input',e=>{ if (!e.isComposing) scheduleSearch(); });
     search.addEventListener('compositionend',scheduleSearch);
-    const back = link('返回数据集',{view:'datasets'},'btn quiet');
+    const back = link('返回数据集',{view:'datasets',model:state.from === 'models' ? state.model : ''},'btn quiet');
     const summary = record(state.dataset,state.model);
     const metrics = el('details','record-detail panel',el('summary','',el('strong','','聚合评分与来源'),el('span','muted',state.model)),
       el('div','panel-body',readingBlock('主指标',summary?.primary),readingBlock('补充指标',summary?.secondary),readingBlock('记录版本',summary?.version)));
@@ -631,7 +641,7 @@
     const {signal} = controller;
     const old = route;
     route = currentRoute(); const state = route;
-    const sectionChanged = !old || old.view !== state.view || old.dataset !== state.dataset || old.qid !== state.qid;
+    const sectionChanged = !old || old.view !== state.view || old.dataset !== state.dataset || old.qid !== state.qid || (state.view === 'datasets' && old.model !== state.model);
     const focusId = document.activeElement?.id;
     const sortFocus = document.activeElement?.dataset?.key;
     if (state.view !== 'questions') listView = null;
@@ -643,7 +653,8 @@
       updateChrome(state);
       switch(state.view) {
         case 'overview': content.replaceChildren(...overviewPage(state)); break;
-        case 'datasets': content.replaceChildren(...datasetsPage()); break;
+        case 'models': content.replaceChildren(...modelsPage()); break;
+        case 'datasets': content.replaceChildren(...datasetsPage(state.model)); break;
         case 'versions': content.replaceChildren(...versionsPage()); break;
         case 'questions': await questionsPage(state,id,signal,!sectionChanged && old?.page !== state.page && old?.q === state.q && old?.verdict === state.verdict); break;
         case 'detail': await detailPage(state,id,signal,true); break;
