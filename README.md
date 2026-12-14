@@ -34,7 +34,7 @@ Authorization: Bearer <token>
 Content-Type: application/json
 ```
 
-写库是可选的。未配置 `--write-db` 的实例继续保持只读发布模式。完整字段契约见 [OpenAPI 规范](openapi.json)。已有旧快照可运行 `python3 migrate_standard.py release/board.sqlite` 补齐规范化表，新的快照会在 `data_bundle.py build` 或 `build.py` 时直接生成。
+写库是可选的。未配置 `--write-db` 的实例继续保持只读发布模式。启用写库后，上传的数据集、模型成绩、题目和逐题答卷会在读取时与发布快照合并，直接显示在首页、题目列表和题目详情中，无需重建或重新发布快照。完整字段契约见 [OpenAPI 规范](openapi.json)。已有旧快照可运行 `python3 migrate_standard.py release/board.sqlite` 补齐规范化表，新的快照会在 `data_bundle.py build` 或 `build.py` 时直接生成。
 
 ## 下载到本机预览
 
