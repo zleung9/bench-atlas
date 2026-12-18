@@ -6,7 +6,9 @@ import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 
 const site=process.argv[2];
-if (!site) throw Error('Usage: node check_browser.mjs http://host:port/ [screenshot.png]');
+const navigationOnly=process.argv.slice(3).includes('--navigation-only');
+const screenshot=process.argv.slice(3).find(arg=>arg!=='--navigation-only');
+if (!site) throw Error('Usage: node check_browser.mjs http://host:port/ [screenshot.png] [--navigation-only]');
 const profile=await mkdtemp(path.join(tmpdir(),'polymer-board-browser-'));
 const chrome=spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ['--headless=new','--no-first-run','--disable-background-networking','--disable-gpu','--disable-extensions','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
@@ -77,7 +79,7 @@ try {
   await evaluate(`document.querySelector('[data-nav="overview"]').click()`);
   await waitPage(overviewVisible,'overview after directory navigation');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.matrix .model-name'), a=>new URLSearchParams(a.hash.slice(1)).get('model'))`),models);
-  if(process.argv[3]){const shot=await rpc('Page.captureScreenshot',{format:'png'});await writeFile(process.argv[3],Buffer.from(shot.data,'base64'));}
+  if(screenshot){const shot=await rpc('Page.captureScreenshot',{format:'png'});await writeFile(screenshot,Buffer.from(shot.data,'base64'));}
   // Follow actual links for each published dataset, including datasets added after the archive.
   for (const ds of datasets) {
     await evaluate(`document.querySelector('[data-nav="datasets"]').click()`);
@@ -104,9 +106,9 @@ try {
   const archived=scores.some(s=>s.dataset==='polyreal' && s.model==='gpt-6.1-sol' && s.version==='unified_ai_initial_content_v1') &&
     ['polyreal','chempaperbench','matscibench'].every(id=>datasets.some(d=>d.id===id)) &&
     ['qwen3.8','deepseek-v4.1-flash','gpt-6-astra','gpt-6-luna'].every(m=>models.includes(m));
-  if (archived) await checkArchive();
+  if (archived && !navigationOnly) await checkArchive();
   assert.deepEqual(errors,[]);
-  console.log(`Browser OK: ${datasets.length} dataset catalogs and list/detail routes; historical regressions ${archived ? 'passed' : 'not applicable'}.`);
+  console.log(`Browser OK: ${datasets.length} dataset catalogs and list/detail routes; historical regressions ${navigationOnly ? 'skipped for live data' : archived ? 'passed' : 'not applicable'}.`);
   ws.close();
 
   async function checkArchive() {

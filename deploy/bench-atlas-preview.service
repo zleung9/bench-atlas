@@ -1,13 +1,15 @@
 [Unit]
-Description=Polymer Benchmark Board
+Description=Bench Atlas campus service on port 18176
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=bench-atlas-preview
 WorkingDirectory=/opt/polymer-benchmark-board/current
-ExecStart=/usr/bin/python3 -B /opt/polymer-benchmark-board/current/server.py --bind 10.13.13.2 --port 18176
+EnvironmentFile=/opt/polymer-benchmark-board/upload.env
+ExecStart=/usr/bin/python3 -B /opt/polymer-benchmark-board/current/server.py --bind 172.16.12.75 --port 18176 --write-db /var/lib/bench-atlas-preview/evaluations.sqlite
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

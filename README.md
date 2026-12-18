@@ -80,8 +80,10 @@ bash deploy/publish.sh
 python3 verify_release.py http://10.26.15.53:18176 --source "$snapshot"
 ```
 
-发布脚本通过已配置的 `CPU75` 登录别名连接，核对远端主机名和内网地址，再上传独立版本目录。正式校园入口统一为 `10.26.15.53:18176`，映射到 cpu75 的 `172.16.12.75:18176`。`polymer-benchmark-campus.socket` 在该地址接收连接并转给本机的 `10.13.13.2:18176`。systemd 负责进程启动与重启，进程使用临时低权限账号。发布脚本校验上传文件的摘要，切换版本后检查线上总表接口。若启动检查失败且存在旧版，脚本切回旧版。
+发布脚本通过已配置的 `CPU75` 登录别名连接，核对远端主机名和内网地址，再上传独立版本目录。正式校园入口统一为 `10.26.15.53:18176`，映射到 cpu75 的 `172.16.12.75:18176`。systemd 负责使用临时低权限账号启动同一个网页与标准 API 服务。发布脚本校验快照，切换版本后检查总表、标准评测接口、接口说明和接口契约。若启动检查失败，脚本恢复上一次服务配置与版本。
 
-- 服务名为 `polymer-benchmark-board.service`。用 `systemctl status polymer-benchmark-board` 查看状态。
+- 服务名为 `bench-atlas-preview.service`。用 `systemctl status bench-atlas-preview` 查看状态。
 - 部署根目录为 `/opt/polymer-benchmark-board`，`current` 指向正在使用的版本。每次发布保留旧版，可将 `current` 指回已验证版本并重启该服务。
+- 仅更新代码或网页时运行 `bash deploy/publish.sh --keep-live-snapshot`，复用线上快照和配套来源记录。上传评测继续保存在 `/var/lib/bench-atlas-preview/evaluations.sqlite`，上传凭证通过部署目录下权限受限的 `upload.env` 提供。
+- 线上评测可持续上传并覆盖同题同模型的展示记录。上线后用 `node check_browser.mjs http://10.26.15.53:18176/ --navigation-only` 验收实时目录与题目导航，本地历史快照仍执行完整浏览器回归。
 - 生产目录只包含网页、服务程序和发布快照。原始运行回执以及答题请求归档保存在数据源端。
