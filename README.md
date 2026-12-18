@@ -1,12 +1,12 @@
 # 高分子模型评测看板
 
-内网入口为 <http://10.26.15.53:18175/>。应用部署在 cpu75 的内网地址上。浏览器通过成绩总表进入模型题目列表和单题详情，可以按题号、题面、类别和判定筛选，也可以并排核对同题答卷。
+内网入口为 <http://10.26.15.53:18176/>。应用部署在 cpu75 的内网地址上。浏览器通过独立的模型目录或数据集目录进入题目列表和单题详情，可以按题号、题面、类别和判定筛选，也可以并排核对同题答卷。
 
 开发和维护前，请先阅读[智能体维护指南](AGENTS.md)，了解五套题库的评分口径、原生字段以及题目页的交互约定。
 
 ## 智能体读取数据
 
-智能体可从[只读接口目录](http://10.26.15.53:18175/api/v1)发现数据集、搜索题目、读取模型答卷与逐题评审，或查询模型在整套题库的成绩。接口和网页使用同一份快照。[字段说明与调用示例](docs/agent-api.md) · [机器可读的 OpenAPI 规范](openapi.json)
+智能体可从[接口目录](http://10.26.15.53:18176/api/v1)发现数据集、搜索题目、读取模型答卷与逐题评审，或查询模型在整套题库的成绩。接口和网页使用同一份快照。[字段说明与调用示例](docs/agent-api.md) · [机器可读的 OpenAPI 规范](openapi.json)
 
 ## 标准化评测结果 API
 
@@ -23,7 +23,7 @@ GET /api/v1/evaluations/{submission_id}
 
 ```bash
 export BENCH_ATLAS_UPLOAD_TOKEN='生成的随机长令牌'
-python3 server.py --port 18175 --write-db data/evaluations.sqlite
+python3 server.py --port 18176 --write-db data/evaluations.sqlite
 ```
 
 上传请求：
@@ -68,19 +68,19 @@ python3 build.py --source "$snapshot" --version '填写实际归档和续测日�
 构建会生成包含题面、参考答案、判分、答卷和已关联题图的单个 SQLite 文件。外键、唯一性与完整性检查通过后替换本机待发布快照。可以在本机启动预览，再核对首页和逐题页。
 
 ```bash
-python3 server.py --port 18175
+python3 server.py --port 18176
 # 在另一个终端验证
-python3 verify_release.py http://127.0.0.1:18175 --source "$snapshot"
+python3 verify_release.py http://127.0.0.1:18176 --source "$snapshot"
 ```
 
 ## 发布
 
 ```bash
 bash deploy/publish.sh
-python3 verify_release.py http://10.26.15.53:18175 --source "$snapshot"
+python3 verify_release.py http://10.26.15.53:18176 --source "$snapshot"
 ```
 
-发布脚本通过已配置的 `CPU75` 登录别名连接，核对远端主机名和内网地址，再上传独立版本目录。校园网入口 `10.26.15.53:18175` 映射到 cpu75 的 `172.16.12.75:18175`。`polymer-benchmark-campus.socket` 在该地址接收连接并转给本机的 `10.13.13.2:18175`，两个入口共用同一看板和数据库。systemd 负责进程启动与重启，进程使用临时低权限账号。发布脚本校验上传文件的摘要，切换版本后检查线上总表接口。若启动检查失败且存在旧版，脚本切回旧版。
+发布脚本通过已配置的 `CPU75` 登录别名连接，核对远端主机名和内网地址，再上传独立版本目录。正式校园入口统一为 `10.26.15.53:18176`，映射到 cpu75 的 `172.16.12.75:18176`。`polymer-benchmark-campus.socket` 在该地址接收连接并转给本机的 `10.13.13.2:18176`。systemd 负责进程启动与重启，进程使用临时低权限账号。发布脚本校验上传文件的摘要，切换版本后检查线上总表接口。若启动检查失败且存在旧版，脚本切回旧版。
 
 - 服务名为 `polymer-benchmark-board.service`。用 `systemctl status polymer-benchmark-board` 查看状态。
 - 部署根目录为 `/opt/polymer-benchmark-board`，`current` 指向正在使用的版本。每次发布保留旧版，可将 `current` 指回已验证版本并重启该服务。

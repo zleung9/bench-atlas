@@ -304,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bind', default='127.0.0.1')
-    parser.add_argument('--port', type=int, default=18175)
+    parser.add_argument('--port', type=int, default=18176)
     parser.add_argument('--db', type=Path, default=BASE/'release'/'board.sqlite')
     parser.add_argument('--provenance', type=Path, help='Matching per-dataset provenance directory for a custom snapshot')
     parser.add_argument('--write-db', type=Path, help='Optional writable SQLite store for standardized evaluation uploads')
